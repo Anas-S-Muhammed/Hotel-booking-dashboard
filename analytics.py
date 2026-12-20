@@ -13,6 +13,11 @@ MONTHS = ['January','February','March','April','May','June','July','August','Sep
 def load_data(path=DATA):
     df = pd.read_csv(path, low_memory=False)
     df['arrival_date'] = pd.to_datetime(df['arrival_date'], errors='raise')
+    # Memory diet so the app fits comfortably on free hosting tiers (~1 GB).
+    for c in df.select_dtypes(include=['object', 'string']).columns:
+        if c != 'booking_id' and df[c].nunique() < 300: df[c] = df[c].astype('category')
+    for c in df.select_dtypes(include='integer').columns:
+        df[c] = pd.to_numeric(df[c], downcast='integer')
     return df
 
 def filter_data(df, choices=None, dedup=False, standard=False):
@@ -137,7 +142,8 @@ def world_map(df):
 def build_charts(df,page):
     if df.empty: return []
     if page=='Executive Overview':
-        return [time_chart(df),donut(df,'hotel','Booking share by hotel'),category_bar(df,'hotel','cancel_rate'),value_chart(df),category_bar(df,'country_name',title='Top 10 countries by bookings',top=10),time_chart(df,'realized')]
+        return [time_chart(df),donut(df,'hotel','Booking share by hotel'),category_bar(df,'hotel','cancel_rate'),value_chart(df),category_bar(df,'country_name',title='Top 10 countries by bookings',top=10),time_chart(df,'realized'),
+                volume_vs_cancel(df),seasonality(df)]
     if page=='Booking Demand':
         return [time_chart(df),heatmap(df),histogram(df,'lead_time','Lead time distribution'),histogram(df,'total_nights','Stay length distribution'),category_bar(df,'market_segment'),donut(df,'stay_category','Stay length categories')]
     if page=='Cancellation Analysis':
@@ -147,3 +153,79 @@ def build_charts(df,page):
     if page=='Customer Analysis':
         return [world_map(df),category_bar(df,'country_name',title='Top 15 countries by bookings',top=15),donut(df,'customer_type','Customer type distribution'),category_bar(df,'party_type'),donut(df,'guest_loyalty','New versus returning guests'),category_bar(df,'distribution_channel','cancel_rate')]
     return []
+
+
+# ---------------------------------------------------------------- v2 additions
+def volume_vs_cancel(df):
+    """Monthly bookings (bars) with the cancellation rate (line) on a second axis."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+    g=group(df,'arrival_year_month').sort_values('arrival_year_month')
+    fig=make_subplots(specs=[[{'secondary_y':True}]])
+    fig.add_bar(x=g.arrival_year_month.astype(str),y=g.bookings,name='Bookings',marker_color='#2563a4',opacity=.35,secondary_y=False)
+    fig.add_scatter(x=g.arrival_year_month.astype(str),y=g.cancel_rate,name='Cancellation rate',mode='lines+markers',line=dict(color='#d55b50',width=3),secondary_y=True)
+    fig.update_yaxes(title_text='Bookings',secondary_y=False)
+    fig.update_yaxes(title_text='Cancellation rate (%)',ticksuffix='%',rangemode='tozero',secondary_y=True)
+    fig.update_layout(legend=dict(orientation='h',y=1.12,x=0))
+    return style(fig,'Monthly volume versus cancellation rate')
+
+def seasonality(df):
+    """Average ADR by calendar month and hotel: the price seasonality curve."""
+    g=group(df,['arrival_month_num','hotel']).sort_values('arrival_month_num')
+    g['Month']=g.arrival_month_num.map(lambda m:MONTHS[int(m)-1][:3])
+    fig=px.line(g,x='Month',y='adr',color='hotel',markers=True,color_discrete_map=HOTEL_COLORS,labels={'adr':'Average ADR (€)'},hover_data={'bookings':True})
+    fig.update_xaxes(categoryorder='array',categoryarray=[m[:3] for m in MONTHS])
+    return style(fig,'Price seasonality: average ADR by calendar month')
+
+EXPLORE_DIMENSIONS={
+    'Market segment':'market_segment','Distribution channel':'distribution_channel','Deposit type':'deposit_type',
+    'Customer type':'customer_type','Country of origin':'country_name','Meal plan':'meal_label','Reserved room type':'reserved_room_type',
+    'Lead-time band':'lead_time_bin','ADR band':'adr_band','Stay length':'stay_category','Party type':'party_type',
+    'Arrival weekday':'arrival_day_of_week','Arrival quarter':'arrival_quarter','Guest loyalty':'guest_loyalty','Hotel':'hotel'}
+EXPLORE_METRICS={'Bookings':'bookings','Cancellation rate (%)':'cancel_rate','Average ADR (€)':'adr','Est. realized value (€)':'realized','Canceled booking value (€)':'canceled_value'}
+
+def explorer_table(df,key,min_bookings=1):
+    g=group(df,key); g=g[g.bookings>=min_bookings]
+    return g
+
+def explorer_chart(g,key,metric,top=15):
+    inv={v:k for k,v in EXPLORE_METRICS.items()}
+    g=g.sort_values(metric,ascending=False).head(top).iloc[::-1]
+    fig=px.bar(g,x=metric,y=key,orientation='h',color=metric,color_continuous_scale=['#cfe9e6','#0d9488'],
+        hover_data={'bookings':True,'canceled':True,'cancel_rate':':.2f','adr':':.2f'},labels={metric:inv[metric],key:key.replace('_',' ').title()})
+    fig.update_coloraxes(showscale=False)
+    fig.update_layout(height=max(320,26*len(g)+110))
+    return style(fig,f'{inv[metric]} by {key.replace("_"," ")}',False)
+
+def explorer_trend(df,key,metric,top=5):
+    inv={v:k for k,v in EXPLORE_METRICS.items()}
+    names=df[key].value_counts().head(top).index
+    g=group(df[df[key].isin(names)],[key,'arrival_year_month']).sort_values('arrival_year_month')
+    fig=px.line(g,x='arrival_year_month',y=metric,color=key,markers=True,labels={'arrival_year_month':'Arrival month',metric:inv[metric],key:key.replace('_',' ').title()})
+    return style(fig,f'{inv[metric]} over time: top {len(names)} by bookings')
+
+def insights(df,baseline=None,min_group=500):
+    """Plain-language observations computed from the filtered data. Descriptive, never causal."""
+    out=[]
+    if df.empty: return out
+    m=group(df,'arrival_month_num'); top=m.loc[m.bookings.idxmax()]
+    out.append(('','Peak arrival month',f"{MONTHS[int(top.arrival_month_num)-1]} brings the most bookings ({int(top.bookings):,}, {top.bookings/len(df):.1%} of the filtered total)."))
+    seg=group(df,'market_segment'); seg=seg[seg.bookings>=min_group]
+    if len(seg)>1:
+        hi=seg.loc[seg.cancel_rate.idxmax()]; lo=seg.loc[seg.cancel_rate.idxmin()]
+        out.append(('','Cancellation spread',f"Among segments with {min_group}+ bookings, '{hi.market_segment}' has the highest cancellation rate ({hi.cancel_rate:.1f}%) and '{lo.market_segment}' the lowest ({lo.cancel_rate:.1f}%)."))
+    dep=group(df,'deposit_type'); dep=dep[dep.bookings>=min_group]
+    if 'Non Refund' in dep.deposit_type.astype(str).values:
+        r=dep[dep.deposit_type.astype(str)=='Non Refund'].iloc[0]
+        out.append(('','Non-refundable deposits',f"Non Refund bookings show a {r.cancel_rate:.1f}% cancellation rate across {int(r.bookings):,} bookings. This is counter-intuitive and worth investigating before drawing conclusions."))
+    long=df[df.lead_time>180]
+    if len(long)>=min_group:
+        out.append(('','Long lead times',f"{len(long)/len(df):.1%} of bookings are made 180+ days ahead; {long.is_canceled.mean():.1%} of them cancel versus {df[df.lead_time<=180].is_canceled.mean():.1%} for shorter lead times."))
+    h=group(df,'hotel')
+    if len(h)==2:
+        a,b=h.sort_values('adr',ascending=False).iloc[0],h.sort_values('adr',ascending=False).iloc[1]
+        out.append(('','Price gap',f"{a.hotel} averages €{a.adr:,.2f} ADR versus €{b.adr:,.2f} at {b.hotel} (+{a.adr/b.adr-1:.0%})."))
+    c=group(df,'country_name').sort_values('bookings',ascending=False)
+    if len(c):
+        t=c.iloc[0]; out.append(('','Top origin market',f"{t.country_name} supplies {t.bookings/len(df):.1%} of bookings; the top 5 countries together supply {c.head(5).bookings.sum()/len(df):.1%}."))
+    return out

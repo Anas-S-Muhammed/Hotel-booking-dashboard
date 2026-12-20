@@ -2,7 +2,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import pytest
-from analytics import load_data,filter_data,kpis,build_charts,sensitivity,group
+from analytics import load_data,filter_data,kpis,build_charts,sensitivity,group,insights,explorer_table,explorer_chart,explorer_trend,EXPLORE_DIMENSIONS
+EXPECTED={'Executive Overview':8,'Booking Demand':6,'Cancellation Analysis':6,'Revenue and Pricing':6,'Customer Analysis':6}
 
 @pytest.fixture(scope='module')
 def df(): return load_data()
@@ -45,10 +46,20 @@ def test_group(df):
 
 @pytest.mark.parametrize('page',['Executive Overview','Booking Demand','Cancellation Analysis','Revenue and Pricing','Customer Analysis'])
 def test_figures(df,page):
-    charts=build_charts(df,page); assert len(charts)==6
+    charts=build_charts(df,page); assert len(charts)==EXPECTED[page]
     for f in charts: assert len(f.to_json())>100
 
 @pytest.mark.parametrize('page',['Executive Overview','Booking Demand','Cancellation Analysis','Revenue and Pricing','Customer Analysis'])
 def test_single_record_figures(df,page):
-    charts=build_charts(df.iloc[:1],page); assert len(charts)==6
+    charts=build_charts(df.iloc[:1],page); assert len(charts)==EXPECTED[page]
     for f in charts: assert len(f.to_json())>100
+
+def test_insights(df):
+    assert len(insights(df))>=5 and insights(df.iloc[:0])==[]
+
+@pytest.mark.parametrize('dim',list(EXPLORE_DIMENSIONS.values()))
+def test_explorer(df,dim):
+    g=explorer_table(df,dim,1); assert g.bookings.sum()==len(df)
+    for m in ['bookings','cancel_rate','adr','realized','canceled_value']:
+        assert len(explorer_chart(g,dim,m).to_json())>100
+    assert len(explorer_trend(df,dim,'cancel_rate').to_json())>100
