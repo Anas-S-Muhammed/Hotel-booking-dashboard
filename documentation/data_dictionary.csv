@@ -1,0 +1,87 @@
+variable,origin,conceptual_type,measurement_level,description,pandas_dtype,unique_values
+booking_id,Engineered,String (Key),Nominal,Unique surrogate key BKG-000001..BKG-119208,object,119208
+hotel,Raw,String,Nominal,Hotel property: City Hotel or Resort Hotel,object,2
+is_canceled,Raw (Target),Integer (0/1),Nominal (Binary),"1 = Canceled/No-Show, 0 = Check-Out",int64,2
+lead_time,Raw,Integer,Ratio,Days elapsed between booking creation and arrival date,int64,479
+arrival_date_year,Raw,Integer,Interval,"Arrival year (2015 partial, 2016 full, 2017 partial)",int64,3
+arrival_date_month,Raw,String,Ordinal,Arrival month name (sort via arrival_month_num),object,12
+arrival_date_week_number,Raw,Integer,Interval,Week number of the arrival year (1-53),int64,53
+arrival_date_day_of_month,Raw,Integer,Interval,Day of arrival month (1-31),int64,31
+stays_in_weekend_nights,Raw,Integer,Ratio,Number of weekend nights (Sat/Sun) booked,int64,17
+stays_in_week_nights,Raw,Integer,Ratio,Number of weekday nights (Mon-Fri) booked,int64,33
+adults,Raw,Integer,Ratio,Number of adults,int64,14
+children,Cleaned (4 NaN->0),Integer,Ratio,Number of children (cast from float64 to int64),int64,5
+babies,Raw,Integer,Ratio,Number of babies,int64,5
+meal,Standardized,String,Nominal,BB/HB/FB/SC ('Undefined' mapped to 'SC'),object,4
+country,Standardized,String (ISO-3),Nominal,"Guest country ('CN'->'CHN', 'TMP'->'TLS', NaN->'UNK')",object,177
+market_segment,Standardized,String,Nominal,Booking market segment ('Undefined'->'Unknown'),object,8
+distribution_channel,Standardized,String,Nominal,Booking distribution channel ('Undefined'->'Unknown'),object,5
+is_repeated_guest,Raw,Integer (0/1),Nominal (Binary),"1 = Repeated guest, 0 = New guest",int64,2
+previous_cancellations,Raw,Integer,Ratio,Prior bookings canceled by the customer,int64,15
+previous_bookings_not_canceled,Raw,Integer,Ratio,Prior bookings kept by the customer,int64,73
+reserved_room_type,Raw (P removed),String,Nominal,"Anonymized room code reserved (A-H, L)",object,9
+assigned_room_type,Raw (Leakage note),String,Nominal,"Assigned room code (A-H, I, K, L); excluded from ML",object,11
+booking_changes,Raw,Integer,Ratio,Modifications made to the booking prior to arrival/cancel,int64,19
+deposit_type,Raw,String,Nominal,No Deposit / Non Refund / Refundable,object,3
+agent,Cleaned (NaN->0),Integer (ID),Nominal,Travel agency ID (0 = direct/no agent; do not sum),int64,334
+company,Cleaned (NaN->0),Integer (ID),Nominal,Corporate account ID (0 = non-corporate; do not sum),int64,349
+days_in_waiting_list,Raw,Integer,Ratio,Days booking spent on waiting list before confirmation,int64,127
+customer_type,Raw,String,Nominal,Transient / Transient-Party / Contract / Group,object,4
+adr,Cleaned (2 dropped),Float,Ratio,Average Daily Rate (EUR assumed; -6.38 & 5400 removed),float64,8864
+required_car_parking_spaces,Raw,Integer,Ratio,Car parking spaces requested by guest,int64,5
+total_of_special_requests,Raw,Integer,Ratio,"Number of special requests (e.g., high floor, crib)",int64,6
+reservation_status,Raw (Leakage),String,Nominal,Final status: Check-Out / Canceled / No-Show (no ML),object,3
+reservation_status_date,Cleaned (datetime),Date,Interval,Date final status was recorded (exclude from ML),datetime64[ns],926
+is_exact_duplicate,Quality Flag,Integer (0/1),Nominal (Binary),1 = Exact duplicate across 32 raw columns (keep='first'),int64,2
+is_in_duplicate_group,Quality Flag,Integer (0/1),Nominal (Binary),1 = Belongs to a cluster of identical raw rows,int64,2
+duplicate_group_size,Quality Flag,Integer,Ratio,Number of identical rows sharing the same raw values,int64,73
+was_children_missing,Traceability Flag,Integer (0/1),Nominal (Binary),1 = children was originally NaN before imputation,int64,2
+was_country_missing,Traceability Flag,Integer (0/1),Nominal (Binary),1 = country was originally NaN before 'UNK' fill,int64,2
+was_meal_undefined,Traceability Flag,Integer (0/1),Nominal (Binary),1 = meal was originally 'Undefined' before 'SC' map,int64,2
+has_agent,Engineered,Integer (0/1),Nominal (Binary),1 = Booked via travel agent (raw agent not null),int64,2
+has_company,Engineered,Integer (0/1),Nominal (Binary),1 = Corporate/company booking (raw company not null),int64,2
+country_name,Engineered,String,Nominal,Full English country name mapped from ISO-3,object,177
+is_domestic_prt,Engineered,Integer (0/1),Nominal (Binary),1 = Domestic Portugal booking (country=='PRT'),int64,2
+arrival_date,Engineered,Date,Interval,Unified arrival date for continuous time-series visuals,datetime64[ns],793
+arrival_month_num,Engineered,Integer (1-12),Ordinal,Calendar month sort key (Jan=1 .. Dec=12),int64,12
+arrival_year_month,Engineered,String (YYYY-MM),Ordinal,Year-month label for longitudinal monthly series,object,26
+arrival_quarter,Engineered,String (Q1-Q4),Ordinal,Calendar quarter label,object,4
+arrival_day_of_week,Engineered,String,Ordinal,Day of week name (Monday..Sunday),object,7
+arrival_dow_num,Engineered,Integer (1-7),Ordinal,Day of week sort key (Monday=1 .. Sunday=7),int64,7
+is_weekend_arrival,Engineered,Integer (0/1),Nominal (Binary),1 = Friday-Sunday arrival,int64,2
+is_complete_year,Engineered,Integer (0/1),Nominal (Binary),1 = 2016 (only complete 12-month calendar year),int64,2
+days_to_status_change,Engineered (Leakage),Integer,Ratio,reservation_status_date - arrival_date in days,int64,429
+total_nights,Engineered,Integer,Ratio,stays_in_weekend_nights + stays_in_week_nights,int64,42
+total_guests,Engineered,Integer,Ratio,adults + children + babies (>= 1 guaranteed),int64,14
+estimated_gross_value,Engineered,Float,Ratio,adr * total_nights across all valid bookings (EUR),float64,13880
+realized_revenue,Engineered,Float,Ratio,estimated_gross_value if not canceled else 0 (EUR),float64,11601
+lost_revenue_canceled,Engineered,Float,Ratio,estimated_gross_value if canceled else 0 (EUR),float64,5654
+is_family,Engineered,Integer (0/1),Nominal (Binary),1 = Booking includes children or babies,int64,2
+room_reassigned,Engineered (Leakage),Integer (0/1),Nominal (Binary),1 = reserved != assigned (survivorship bias note),int64,2
+has_special_request,Engineered,Integer (0/1),Nominal (Binary),1 = total_of_special_requests > 0,int64,2
+has_parking,Engineered,Integer (0/1),Nominal (Binary),1 = required_car_parking_spaces > 0,int64,2
+has_booking_change,Engineered,Integer (0/1),Nominal (Binary),1 = booking_changes > 0,int64,2
+has_prev_cancellation,Engineered,Integer (0/1),Nominal (Binary),1 = previous_cancellations > 0,int64,2
+meal_label,Engineered,String,Nominal,Readable meal plan name for Power BI legends,object,4
+booking_status,Engineered,String,Nominal,Readable target label: 'Canceled' vs 'Not Canceled',object,2
+guest_loyalty,Engineered,String,Nominal,'Repeated Guest' vs 'New Guest',object,2
+room_assignment_status,Engineered,String,Nominal,'Reassigned' vs 'As Reserved',object,2
+party_type,Engineered,String,Nominal,Solo / Couple / Family / Group (3+) / Minors Only,object,5
+lead_time_bin,Engineered,String,Ordinal,Grouped booking horizon bucket,object,6
+lead_time_bin_order,Engineered,Integer (1-6),Ordinal,Numeric sort key for lead_time_bin,int64,6
+adr_band,Engineered,String,Ordinal,Grouped price band (EUR),object,5
+adr_band_order,Engineered,Integer (1-5),Ordinal,Numeric sort key for adr_band,int64,5
+stay_category,Engineered,String,Ordinal,Grouped stay length bucket,object,5
+stay_category_order,Engineered,Integer (1-5),Ordinal,Numeric sort key for stay_category,int64,5
+is_zero_night_stay,Quality Flag,Integer (0/1),Nominal (Binary),1 = total_nights == 0 (day-use booking),int64,2
+is_zero_adr,Quality Flag,Integer (0/1),Nominal (Binary),1 = adr == 0 (comp / day-use / placeholder),int64,2
+is_unaccompanied_minor_flag,Quality Flag,Integer (0/1),Nominal (Binary),1 = adults == 0 with children/babies > 0,int64,2
+is_extreme_party_size,Quality Flag,Integer (0/1),Nominal (Binary),"1 = adults>10, children>=10, or babies>=9",int64,2
+is_status_date_anomaly,Quality Flag,Integer (0/1),Nominal (Binary),1 = Check-Out/No-Show status-date mismatch,int64,2
+is_adr_iqr_outlier,Outlier Flag,Integer (0/1),Nominal (Binary),1 = Outside 1.5xIQR bounds on cleaned ADR,int64,2
+is_lead_time_iqr_outlier,Outlier Flag,Integer (0/1),Nominal (Binary),1 = Outside 1.5xIQR bounds on cleaned lead_time,int64,2
+is_stay_iqr_outlier,Outlier Flag,Integer (0/1),Nominal (Binary),1 = Outside 1.5xIQR bounds on cleaned total_nights,int64,2
+adr_capped_p99,Winsorized,Float,Ratio,ADR capped at 99th percentile for clean visuals,float64,8441
+lead_time_capped_p99,Winsorized,Float,Ratio,lead_time capped at 99th percentile for clean visuals,int64,424
+total_nights_capped_p99,Winsorized,Float,Ratio,total_nights capped at 99th percentile for clean visuals,int64,15
+data_quality_tier,Quality Flag,String,Nominal,'Standard' vs 'Flagged - Review' slicer field,object,2
