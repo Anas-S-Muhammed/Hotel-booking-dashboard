@@ -48,3 +48,66 @@ Optional automated tests (after installation):
 ```
 
 Read `documentation/TEST_RESULTS.md` for actual test results and the browser checklist. Complete the browser checklist before documenting the evaluation in your own report. The reference implementation has not been launched inside Streamlit in the authoring environment because Streamlit could not be installed there.
+
+## Diagrams
+
+### System architecture
+
+```mermaid
+flowchart LR
+    CSV[("hotel_bookings_clean.csv")] --> LOAD["analytics.load_data<br/>types and memory downcast"]
+    XLS[("Audit workbook<br/>documentation/")] --> APP
+    subgraph Core["analytics.py"]
+        LOAD --> FILT["filter_data"]
+        FILT --> KPI["kpis"]
+        FILT --> GRP["group / monthly / sensitivity"]
+        GRP --> CH["Plotly chart builders"]
+    end
+    subgraph UI["app.py (Streamlit)"]
+        APP["Navigation, filters, KPI cards"]
+    end
+    APP --> FILT
+    KPI --> APP
+    CH --> APP
+    APP --> EXP["Opt-in CSV export"]
+```
+
+### Data and interaction flow
+
+```mermaid
+flowchart TD
+    A["User opens a section"] --> B["Cached dataset loaded once"]
+    B --> C["Apply 7 categorical filters<br/>and 2 data-quality toggles"]
+    C --> D["Compute KPIs vs baseline"]
+    C --> E["Aggregate by hotel, month, segment"]
+    E --> F["Render six chart panels"]
+    D --> G["Show KPI cards with deltas"]
+    F --> H{"Export ticked?"}
+    H -- yes --> I["Download filtered CSV"]
+    H -- no --> J["Wait for next filter change"]
+```
+
+### Module and function diagram
+
+```mermaid
+classDiagram
+    class analytics {
+        +load_data(path) DataFrame
+        +filter_data(df, choices, dedup, standard) DataFrame
+        +kpis(df) dict
+        +group(df, keys) DataFrame
+        +monthly(df) DataFrame
+        +sensitivity(df) DataFrame
+        +style(fig, title, percent) Figure
+        +time_chart(df, field) Figure
+    }
+    class app {
+        +cached_data() DataFrame
+        +read_audit(sheet) DataFrame
+        +csv_export(df) bytes
+        +baseline_kpis() dict
+        +reset()
+        +metrics()
+    }
+    app ..> analytics : uses
+```
